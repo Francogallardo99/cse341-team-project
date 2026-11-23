@@ -35,12 +35,25 @@
                     <span></span>
                 </label>
                 <ul>
+                    <% if (user) { %>
+                        <% if (user.role==='admin' ) { %>
+                            <a href="/admin">Admin</a>
+                            <% } %>
+                                <span>Hi, <%= user.displayName %></span>
+                                <form action="/logout" method="POST" style="display: inline;">
+                                    <button type="submit">Logout</button>
+                                </form>
+                                <% } else { %>
+                                    <li><a href="/login">Login</a></li>
+                                    <li><a href="/register">Register</a></li>
+                        <% } %>
                     <li><a href="/trips">Trips</a></li>
                     <li><a href="/trains">Trains</a></li>
                     <li><a href="/about">About</a></li>
                     <% if (user && user.role==='admin' ) { %>
                         <li><a href="/admin">Admin</a></li>
                     <% } %>
+                    
                     <li><a href="/404">404</a></li>
                     <li><a href="/500">500</a></li>
                 </ul>
