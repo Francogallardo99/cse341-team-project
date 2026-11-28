@@ -1,7 +1,11 @@
 import {
     getTripById as findTripById,
-    getAllTrips as findAllTrips,
+    getAllTrips as findTripsPage,
 } from "../models/trips.js";
+
+const DEFAULT_PAGE = 1;
+const DEFAULT_LIMIT = 10;
+const MAX_LIMIT = 50;
 
 export async function getTripById(req, res) {
   try {
@@ -25,21 +29,6 @@ export async function getTripById(req, res) {
   }
 }
 
-
-export async function getAllTrips(req, res) {
-  try {
-    const trips = await findAllTrips();
-
-    return res.status(200).json(trips);
-  } catch (error) {
-    console.error("Error fetching trips:", error);
-
-    return res.status(500).json({
-      error: "Failed to fetch trips",
-    });
-  }
-}
-
 export async function listTripsPage(req, res) {
     return res.render("trips/list", { title: "Kizuna Rail - Trips" });
 }
@@ -59,4 +48,60 @@ export async function tripDetailsPage(req, res) {
         console.error("Error fetching trip details:", error);
         return res.status(500).render("500", { title: "Server Error" });
     }
+}
+
+
+function parseWholeNumber(value, defaultValue) {
+  if (value === undefined) {
+    return defaultValue;
+  }
+  if (typeof value !== "string" || !/^\d+$/.test(value)) {
+    return null;
+  }
+  const number = Number(value);
+  return Number.isSafeInteger(number) ? number : null;
+}
+
+function validatePagination(query) {
+  const errors = [];
+  const page = parseWholeNumber(query.page, DEFAULT_PAGE);
+  const limit = parseWholeNumber(query.limit, DEFAULT_LIMIT);
+
+  if (page === null || page < 1) {
+    errors.push({ field: "page", message: "page must be a whole number of 1 or higher." });
+  }
+  if (limit === null || limit < 1 || limit > MAX_LIMIT) {
+    errors.push({ field: "limit", message: `limit must be a whole number from 1 to ${MAX_LIMIT}.` });
+  }
+
+  return { page, limit, errors };
+}
+
+export async function getAllTrips(req, res) {
+  const { page, limit, errors } = validatePagination(req.query);
+
+  if (errors.length > 0) {
+    return res.status(400).json({ errors });
+  }
+
+  try {
+    const { trips, totalItems } = await findTripsPage(page, limit);
+
+    return res.status(200).json({
+      data: trips,
+      query: {},
+      pagination: {
+        page,
+        limit,
+        totalItems,
+        totalPages: Math.ceil(totalItems / limit),
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching trips:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch trips",
+    });
+  }
 }

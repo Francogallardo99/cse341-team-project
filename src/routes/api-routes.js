@@ -9,13 +9,30 @@ const router = Router();
  * @swagger
  * /api/trips:
  *   get:
- *     summary: Retrieve a list of all trips
- *     description: Returns a JSON array of all available scenic trips.
+ *     summary: Retrieve a paginated list of all trips
+ *     description: Returns a JSON object containing an array of trips and pagination metadata.
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         required: false
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *         description: Page number to retrieve (whole number, 1 or higher).
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         schema:
+ *           type: integer
+ *           default: 10
+ *         description: Number of items per page (whole number from 1 to 50).
  *     responses:
  *       200:
- *         description: A JSON array of trip objects
+ *         description: A JSON object with trips data and pagination metadata.
+ *       400:
+ *         description: Bad request (invalid page or limit parameters).
  *       500:
- *         description: Internal server error
+ *         description: Internal server error.
  */
 router.get('/trips', getAllTrips);
 
