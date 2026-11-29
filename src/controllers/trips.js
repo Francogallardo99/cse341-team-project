@@ -1,55 +1,13 @@
 import {
-    getTripById as findTripById,
-    getAllTrips as findTripsPage,
+  getTripById as findTripById,
+  getTripsPage as findTripsPage,
+  getTripFilters as findTripFilters,
 } from "../models/trips.js";
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 50;
-
-export async function getTripById(req, res) {
-  try {
-    const { id } = req.params;
-
-    const trip = await findTripById(id);
-
-    if (!trip) {
-      return res.status(404).json({
-        error: "Trip not found",
-      });
-    }
-
-    return res.status(200).json(trip);
-  } catch (error) {
-    console.error("Error fetching trip:", error);
-
-    return res.status(500).json({
-      error: "Failed to fetch trip",
-    });
-  }
-}
-
-export async function listTripsPage(req, res) {
-    return res.render("trips/list", { title: "Kizuna Rail - Trips" });
-}
-
-export async function tripDetailsPage(req, res) {
-    const { tripId } = req.params;
-
-    try {
-        const trip = await findTripById(tripId);
-
-        if (!trip) {
-            return res.status(404).render("404", { title: "Trip Not Found" });
-        }
-
-      return res.render("trips/details", { title: trip.name, details: trip, tripId: tripId });
-    } catch (error) {
-        console.error("Error fetching trip details:", error);
-        return res.status(500).render("500", { title: "Server Error" });
-    }
-}
-
+const MAX_SEARCH_LENGTH = 100;
 
 function parseWholeNumber(value, defaultValue) {
   if (value === undefined) {
@@ -77,19 +35,107 @@ function validatePagination(query) {
   return { page, limit, errors };
 }
 
-export async function getAllTrips(req, res) {
-  const { page, limit, errors } = validatePagination(req.query);
-
-  if (errors.length > 0) {
-    return res.status(400).json({ errors });
+function validateSearchText(value, errors) {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "string") {
+    errors.push({ field: "q", message: "q must be a single text value." });
+    return undefined;
   }
 
+  const text = value.trim();
+  if (text.length < 1 || text.length > MAX_SEARCH_LENGTH) {
+    errors.push({ field: "q", message: `q must be between 1 and ${MAX_SEARCH_LENGTH} characters.` });
+    return undefined;
+  }
+
+  return text;
+}
+
+function validateChoice(field, value, allowedValues, errors) {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+  const match = allowedValues.find((allowed) => allowed.toLowerCase() === text);
+
+  if (!match) {
+    errors.push({ field, message: `${field} is not supported.` });
+    return undefined;
+  }
+
+  return match;
+}
+
+export async function getTripById(req, res) {
   try {
-    const { trips, totalItems } = await findTripsPage(page, limit);
+    const { id } = req.params;
+
+    const trip = await findTripById(id);
+
+    if (!trip) {
+      return res.status(404).json({
+        error: "Trip not found",
+      });
+    }
+
+    return res.status(200).json(trip);
+  } catch (error) {
+    console.error("Error fetching trip:", error);
+
+    return res.status(500).json({
+      error: "Failed to fetch trip",
+    });
+  }
+}
+
+export async function getFilters(req, res) {
+  try {
+    const filters = await findTripFilters();
+
+    return res.status(200).json(filters);
+  } catch (error) {
+    console.error("Error fetching trip filters:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch filters",
+    });
+  }
+}
+
+export async function getAllTrips(req, res) {
+  const { page, limit, errors } = validatePagination(req.query);
+  const q = validateSearchText(req.query.q, errors);
+
+  try {
+    const needsFilters = req.query.region !== undefined || req.query.season !== undefined;
+    const filters = needsFilters ? await findTripFilters() : { regions: [], seasons: [] };
+
+    const region = validateChoice("region", req.query.region, filters.regions, errors);
+    const season = validateChoice("season", req.query.season, filters.seasons, errors);
+
+    if (errors.length > 0) {
+      return res.status(400).json({ errors });
+    }
+
+    const { trips, totalItems } = await findTripsPage(page, limit, region, season, q);
+
+    const appliedQuery = {};
+    if (q) {
+      appliedQuery.q = q;
+    }
+    if (region) {
+      appliedQuery.region = region;
+    }
+    if (season) {
+      appliedQuery.season = season;
+    }
 
     return res.status(200).json({
       data: trips,
-      query: {},
+      query: appliedQuery,
       pagination: {
         page,
         limit,
@@ -103,5 +149,26 @@ export async function getAllTrips(req, res) {
     return res.status(500).json({
       message: "Failed to fetch trips",
     });
+  }
+}
+
+export async function listTripsPage(req, res) {
+  return res.render("trips/list", { title: "Kizuna Rail - Trips" });
+}
+
+export async function tripDetailsPage(req, res) {
+  const { tripId } = req.params;
+
+  try {
+    const trip = await findTripById(tripId);
+
+    if (!trip) {
+      return res.status(404).render("404", { title: "Trip Not Found" });
+    }
+
+    return res.render("trips/details", { title: trip.name, details: trip, tripId });
+  } catch (error) {
+    console.error("Error fetching trip details:", error);
+    return res.status(500).render("500", { title: "Server Error" });
   }
 }

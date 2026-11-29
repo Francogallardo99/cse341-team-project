@@ -1,16 +1,27 @@
 <%- include('../partials/header') %>
     <h1><%- title %></h1>
 
-    <div id="filters">
+    <form id="filters">
+        <input type="search" id="search-input" placeholder="Search trips..." maxlength="100">
+
         Search by Region:
-        <select id="region-filter">
+        <select id="region-filter" disabled>
             <option value="all">All Regions</option>
         </select>
 
         Search by Season:
-        <select id="season-filter">
+        <select id="season-filter" disabled>
             <option value="all">Any Season</option>
         </select>
+
+        <button type="submit">Search</button>
+        <button type="button" id="clear-btn">Clear</button>
+    </form>
+
+    <div id="pagination-controls">
+        <button type="button" id="prev-btn">Previous</button>
+        <span id="page-info">Loading...</span>
+        <button type="button" id="next-btn">Next</button>
     </div>
 
     <div id="trips-container" class="routes-grid"></div>
@@ -31,26 +42,83 @@
     <script>
         const container = document.getElementById('trips-container');
         const template = document.getElementById('trip-card-template');
+        const filtersForm = document.getElementById('filters');
+        const searchInput = document.getElementById('search-input');
         const regionFilter = document.getElementById('region-filter');
         const seasonFilter = document.getElementById('season-filter');
+        const clearButton = document.getElementById('clear-btn');
+        const prevButton = document.getElementById('prev-btn');
+        const nextButton = document.getElementById('next-btn');
+        const pageInfo = document.getElementById('page-info');
 
-        let allTrips = [];
+        const limit = 10;
+        const state = { page: 1, region: '', season: '', q: '' };
 
         function capitalize(text) {
             return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
         }
 
-        function fillFilters() {
-            const regions = [...new Set(allTrips.map((trip) => trip.region))].filter(Boolean);
-            const seasons = [...new Set(allTrips.map((trip) => trip.bestSeason))].filter(Boolean);
+        function readStateFromUrl() {
+            const params = new URLSearchParams(window.location.search);
+            const page = Number(params.get('page'));
 
-            regions.forEach((region) => {
-                regionFilter.append(new Option(capitalize(region), region));
-            });
+            state.page = Number.isInteger(page) && page >= 1 ? page : 1;
+            state.region = params.get('region') || '';
+            state.season = params.get('season') || '';
+            state.q = params.get('q') || '';
+        }
 
-            seasons.forEach((season) => {
-                seasonFilter.append(new Option(capitalize(season), season));
-            });
+        function fillControls() {
+            searchInput.value = state.q;
+            regionFilter.value = state.region || 'all';
+            seasonFilter.value = state.season || 'all';
+        }
+
+        function buildParams() {
+            const params = new URLSearchParams();
+            if (state.q) {
+                params.set('q', state.q);
+            }
+            if (state.region) {
+                params.set('region', state.region);
+            }
+            if (state.season) {
+                params.set('season', state.season);
+            }
+            params.set('page', state.page);
+            return params;
+        }
+
+        function updateUrl(replace) {
+            const url = `?${buildParams()}`;
+            if (replace) {
+                history.replaceState({}, '', url);
+            } else {
+                history.pushState({}, '', url);
+            }
+        }
+
+        async function loadFilters() {
+            try {
+                const response = await fetch('/api/trips/filters');
+                if (!response.ok) {
+                    throw new Error('Network response was not ok');
+                }
+
+                const filters = await response.json();
+
+                filters.regions.forEach((region) => {
+                    regionFilter.append(new Option(capitalize(region), region));
+                });
+                filters.seasons.forEach((season) => {
+                    seasonFilter.append(new Option(capitalize(season), season));
+                });
+
+                regionFilter.disabled = false;
+                seasonFilter.disabled = false;
+            } catch (error) {
+                console.error('Error fetching filters:', error);
+            }
         }
 
         function showTrips(trips) {
@@ -75,38 +143,117 @@
             });
         }
 
-        function applyFilters() {
-            const region = regionFilter.value;
-            const season = seasonFilter.value;
+        function showPagination(pagination) {
+            const { page, totalPages, totalItems } = pagination;
 
-            const filtered = allTrips.filter((trip) => {
-                const regionMatches = region === 'all' || trip.region === region;
-                const seasonMatches = season === 'all' || trip.bestSeason === season;
-                return regionMatches && seasonMatches;
-            });
+            if (totalPages === 0) {
+                pageInfo.textContent = 'No trips';
+            } else {
+                pageInfo.textContent = `Page ${page} of ${totalPages} (${totalItems} trips)`;
+            }
 
-            showTrips(filtered);
+            prevButton.disabled = page <= 1;
+            nextButton.disabled = page >= totalPages;
         }
 
         async function loadTrips() {
+            container.textContent = 'Loading trips...';
+
+            const params = buildParams();
+            params.set('limit', limit);
+
             try {
-                const response = await fetch('/api/trips');
+                const response = await fetch(`/api/trips?${params}`);
+
+                if (response.status === 400) {
+                    const body = await response.json();
+                    container.textContent = body.errors.map((error) => error.message).join(' ');
+                    pageInfo.textContent = 'Use Clear to reset the filters.';
+                    prevButton.disabled = true;
+                    nextButton.disabled = true;
+                    return;
+                }
                 if (!response.ok) {
                     throw new Error('Network response was not ok');
                 }
-                allTrips = await response.json();
-                fillFilters();
-                showTrips(allTrips);
+
+                const result = await response.json();
+
+                if (result.pagination.totalPages > 0 && state.page > result.pagination.totalPages) {
+                    state.page = result.pagination.totalPages;
+                    updateUrl(true);
+                    await loadTrips();
+                    return;
+                }
+
+                showTrips(result.data);
+                showPagination(result.pagination);
             } catch (error) {
                 console.error('Error fetching trips:', error);
                 container.textContent = 'Could not load trips.';
+                pageInfo.textContent = '';
             }
         }
 
+        function applyFilters() {
+            state.q = searchInput.value.trim();
+            state.region = regionFilter.value === 'all' ? '' : regionFilter.value;
+            state.season = seasonFilter.value === 'all' ? '' : seasonFilter.value;
+            state.page = 1;
+
+            updateUrl(false);
+            loadTrips();
+        }
+
+        function clearFilters() {
+            state.q = '';
+            state.region = '';
+            state.season = '';
+            state.page = 1;
+
+            fillControls();
+            updateUrl(false);
+            loadTrips();
+        }
+
+        function goToPage(page) {
+            state.page = page;
+            updateUrl(false);
+            loadTrips();
+            window.scrollTo(0, 0);
+        }
+
+        filtersForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            applyFilters();
+        });
+
         regionFilter.addEventListener('change', applyFilters);
         seasonFilter.addEventListener('change', applyFilters);
+        clearButton.addEventListener('click', clearFilters);
 
-        loadTrips();
+        prevButton.addEventListener('click', () => {
+            goToPage(state.page - 1);
+        });
+
+        nextButton.addEventListener('click', () => {
+            goToPage(state.page + 1);
+        });
+
+        window.addEventListener('popstate', () => {
+            readStateFromUrl();
+            fillControls();
+            loadTrips();
+        });
+
+        async function init() {
+            await loadFilters();
+            readStateFromUrl();
+            fillControls();
+            await loadTrips();
+        }
+
+        init();
     </script>
 
     <%- include('../partials/footer') %>
