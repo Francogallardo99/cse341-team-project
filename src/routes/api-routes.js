@@ -1,7 +1,9 @@
-import { getAllTrips, getTripById, getFilters } from '../controllers/trips.js';
 import { getSchedulesForTrip } from '../controllers/schedules.js';
 import { getAllBookings } from '../controllers/bookings.js';
 import { Router } from 'express';
+import { requireApiRole } from '../middleware/auth.js';
+import { getAllTrips, getTripById, getFilters, createTrip, updateTrip, deleteTrip } from '../controllers/trips.js';
+
 
 const router = Router();
 
@@ -70,6 +72,114 @@ router.get('/trips/filters', (req, res) => {
 
     return getFilters(req, res);
 });
+
+/**
+- @swagger
+- /api/trips:
+-   post:
+-     summary: Create a new trip (Admin only)
+-     description: Adds a new trip to the database. Requires an active session with an administrator role.
+-     security:
+-       - cookieAuth: []
+-     requestBody:
+-       required: true
+-       content:
+-         application/json:
+-           schema:
+-             type: object
+-             required:
+-               - id
+-               - name
+-             properties:
+-               id:
+-                 type: string
+-                 example: "new-kyoto-express"
+-               name:
+-                 type: string
+-                 example: "Kyoto Scenic Express"
+-     responses:
+-       201:
+-         description: Trip successfully created.
+-       400:
+-         description: Bad request (Invalid data or duplicate ID).
+-       401:
+-         description: Unauthorized (User is not logged in).
+-       403:
+-         description: Forbidden (User is logged in but is not an admin).
+-       500:
+-         description: Internal server error.
+ */
+router.post('/trips', requireApiRole('admin'), createTrip);
+
+/**
+- @swagger
+- /api/trips/{id}:
+-   put:
+-     summary: Update an existing trip (Admin only)
+-     description: Updates fields of an existing trip. Requires an active session with an administrator role.
+-     parameters:
+-       - in: path
+-         name: id
+-         required: true
+-         schema:
+-           type: string
+-         description: The custom trip ID
+-     security:
+-       - cookieAuth: []
+-     requestBody:
+-       required: true
+-       content:
+-         application/json:
+-           schema:
+-             type: object
+-             properties:
+-               description:
+-                 type: string
+-                 example: "Updated scenic route description."
+-     responses:
+-       200:
+-         description: Trip successfully updated.
+-       400:
+-         description: Bad request (Validation error).
+-       401:
+-         description: Unauthorized (Not logged in).
+-       403:
+-         description: Forbidden (Not an admin).
+-       404:
+-         description: Trip not found.
+-       500:
+-         description: Internal server error.
+ */
+router.put('/trips/:id', requireApiRole('admin'), updateTrip);
+
+/**
+- @swagger
+- /api/trips/{id}:
+-   delete:
+-     summary: Delete a trip (Admin only)
+-     description: Permanently removes a trip from the database. Requires an active session with an administrator role.
+-     parameters:
+-       - in: path
+-         name: id
+-         required: true
+-         schema:
+-           type: string
+-         description: The custom trip ID
+-     security:
+-       - cookieAuth: []
+-     responses:
+-       200:
+-         description: Trip successfully deleted.
+-       401:
+-         description: Unauthorized (Not logged in).
+-       403:
+-         description: Forbidden (Not an admin).
+-       404:
+-         description: Trip not found.
+-       500:
+-         description: Internal server error.
+ */
+router.delete('/trips/:id', requireApiRole('admin'), deleteTrip);
 
 /**
  * @swagger
