@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { afterAll, beforeAll, beforeEach, inject } from 'vitest';
 import { closeDb, connectToDb, getDb } from '../src/db/connect.js';
 import { initializeDatabase } from '../src/db/initialize.js';
@@ -15,6 +16,7 @@ beforeEach(async () => {
   const db = getDb();
   await db.dropDatabase();
   await initializeDatabase(db);
+  await mongoose.syncIndexes();
 });
 
 afterAll(async () => {

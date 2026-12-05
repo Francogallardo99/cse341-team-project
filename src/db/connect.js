@@ -16,7 +16,15 @@ const connectToDb = async (options = {}) => {
   return mongoose.connection;
 };
 
+const getDb = () => {
+  if (mongoose.connection.readyState !== 1) {
+    throw new Error('Database not connected. Call connectToDb() first.');
+  }
+  return mongoose.connection.db;
+};
+
 const closeDb = async () => {
   await mongoose.connection.close();
 };
-export { closeDb, connectToDb };
+
+export { closeDb, connectToDb, getDb };
