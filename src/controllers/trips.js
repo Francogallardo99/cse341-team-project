@@ -2,6 +2,9 @@ import {
   getTripById as findTripById,
   getTripsPage as findTripsPage,
   getTripFilters as findTripFilters,
+  createTrip as modelCreateTrip,
+  updateTripById as modelUpdateTrip,
+  deleteTripById as modelDeleteTrip,
 } from "../models/trips.js";
 
 const DEFAULT_PAGE = 1;
@@ -170,5 +173,56 @@ export async function tripDetailsPage(req, res) {
   } catch (error) {
     console.error("Error fetching trip details:", error);
     return res.status(500).render("500", { title: "Server Error" });
+  }
+}
+
+export async function createTrip(req, res) {
+  try {
+    const newTrip = await modelCreateTrip(req.body);
+    return res.status(201).json(newTrip);
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(400).json({ message: "A trip with that id already exists." });
+    }
+    if (error.name === "ValidationError") {
+      return res.status(400).json({ message: error.message });
+    }
+    console.error("Error creating trip:", error);
+    return res.status(500).json({ message: "Failed to create trip" });
+  }
+}
+
+export async function updateTrip(req, res) {
+  try {
+    const { id } = req.params;
+    const updatedTrip = await modelUpdateTrip(id, req.body);
+
+    if (!updatedTrip) {
+      return res.status(404).json({ message: "Trip not found" });
+    }
+
+    return res.status(200).json(updatedTrip);
+  } catch (error) {
+    if (error.name === "ValidationError") {
+      return res.status(400).json({ message: error.message });
+    }
+    console.error("Error updating trip:", error);
+    return res.status(500).json({ message: "Failed to update trip" });
+  }
+}
+
+export async function deleteTrip(req, res) {
+  try {
+    const { id } = req.params;
+    const deletedTrip = await modelDeleteTrip(id);
+
+    if (!deletedTrip) {
+      return res.status(404).json({ message: "Trip not found" });
+    }
+
+    return res.status(200).json({ message: "Trip deleted" });
+  } catch (error) {
+    console.error("Error deleting trip:", error);
+    return res.status(500).json({ message: "Failed to delete trip" });
   }
 }

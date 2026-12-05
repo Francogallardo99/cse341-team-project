@@ -41,3 +41,15 @@ export async function getTripFilters() {
         seasons: seasons.filter(Boolean).sort(),
     };
 }
+
+export async function createTrip(data) {
+    return trip.create(data);
+}
+
+export async function updateTripById(id, data) {
+    return trip.findOneAndUpdate({ id }, data, { new: true, runValidators: true }).lean();
+}
+
+export async function deleteTripById(id) {
+    return trip.findOneAndDelete({ id }).lean();
+}
